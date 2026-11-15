@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { cleanUrl, describeDatabaseEnv, resolveDatabaseUrl } from "@/lib/database-url";
+import { getEnv, hostedProblems, resetEnvCache } from "@/lib/env";
+
+describe("database url resolution", () => {
+  it("skips a Prisma Accelerate URL and uses the plain postgres URL", () => {
+    const env = {
+      DATABASE_URL: "prisma+postgres://accelerate.prisma-data.net/?api_key=secret",
+      POSTGRES_URL: "postgres://u:p@db.prisma.io:5432/postgres?sslmode=require",
+    };
+    expect(resolveDatabaseUrl("runtime", env)).toBe(env.POSTGRES_URL);
+  });
+
+  it("finds a postgres URL under a prefixed name", () => {
+    const env = { DATABASE_POSTGRES_URL: "postgresql://u:p@host/db", DATABASE_PRISMA_DATABASE_URL: "prisma+postgres://x" };
+    expect(resolveDatabaseUrl("runtime", env)).toBe("postgresql://u:p@host/db");
+  });
+
+  it("prefers the unpooled URL for migrations and the pooled one at runtime", () => {
+    const env = {
+      DATABASE_URL: "postgres://u:p@pooler.neon.tech/db",
+      DATABASE_URL_UNPOOLED: "postgres://u:p@direct.neon.tech/db",
+    };
+    expect(resolveDatabaseUrl("runtime", env)).toContain("pooler");
+    expect(resolveDatabaseUrl("migrate", env)).toContain("direct");
+  });
+
+  it("strips quotes pasted around the value", () => {
+    expect(cleanUrl(' "postgres://u:p@h/db" ')).toBe("postgres://u:p@h/db");
+  });
+
+  it("describes variables without leaking credentials", () => {
+    const text = describeDatabaseEnv({ DATABASE_URL: "prisma+postgres://host/?api_key=topsecret" });
+    expect(text).toContain("DATABASE_URL = prisma+postgres://");
+    expect(text).not.toContain("topsecret");
+  });
+});
+
+describe("hosted safety checks", () => {
+  it("flags localhost databases and placeholder values", () => {
+    resetEnvCache();
+    const env = getEnv();
+    const problems = hostedProblems({
+      ...env,
+      DATABASE_URL: "postgresql://a:b@localhost:5432/x",
+      AUTH_SECRET: "generate-with-openssl-rand-base64-32",
+      IP_HASH_SALT: "generate-with-openssl-rand-hex-32",
+      RECOVERX_INSTALLER_URL: "https://example.com/path/to/RecoverX-Setup.exe",
+    });
+    expect(problems).toHaveLength(4);
+  });
+
+  it("passes real hosted values", () => {
+    resetEnvCache();
+    expect(
+      hostedProblems({
+        ...getEnv(),
+        DATABASE_URL: "postgres://u:p@db.neon.tech/db",
+        RECOVERX_INSTALLER_URL: "https://github.com/owner/repo/releases/download/v1/Setup.exe",
+      }),
+    ).toEqual([]);
+  });
+});

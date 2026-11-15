@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { cleanUrl, describeDatabaseEnv, resolveDatabaseUrl } from "@/lib/database-url";
 
 const timeZones = new Set(Intl.supportedValuesOf("timeZone"));
 timeZones.add("UTC");
@@ -10,7 +11,9 @@ const optionalString = z
   .transform((v) => (v ? v : undefined));
 
 export const envSchema = z.object({
-  DATABASE_URL: z.string().url("DATABASE_URL must be a postgresql:// URL"),
+  DATABASE_URL: z
+    .string({ error: "DATABASE_URL is missing: no postgres:// connection string was found" })
+    .regex(/^postgres(ql)?:\/\/.+/i, "DATABASE_URL must be a postgres:// or postgresql:// URL"),
   RECOVERX_INSTALLER_URL: z.string().url("RECOVERX_INSTALLER_URL must be a full https URL"),
   RECOVERX_VERSION: z.string().trim().min(1, "RECOVERX_VERSION is required, e.g. 1.0.1"),
   RECOVERX_RELEASE_DATE: optionalString.pipe(
@@ -41,13 +44,44 @@ export type Env = z.infer<typeof envSchema>;
 
 let cached: Env | undefined;
 
+/** Problems that are fine on a developer machine but must never reach Vercel. */
+export function hostedProblems(env: Env): string[] {
+  const problems: string[] = [];
+  const dbHost = new URL(env.DATABASE_URL).hostname;
+  if (["localhost", "127.0.0.1", "::1", "[::1]"].includes(dbHost)) {
+    problems.push("DATABASE_URL points to localhost. Connect a hosted database in Vercel (Storage tab).");
+  }
+  if (env.IP_HASH_SALT.startsWith("generate-with")) {
+    problems.push("IP_HASH_SALT is still the placeholder from .env.example. Use a random value.");
+  }
+  if (env.AUTH_SECRET.startsWith("generate-with")) {
+    problems.push("AUTH_SECRET is still the placeholder from .env.example. Use a random value.");
+  }
+  if (new URL(env.RECOVERX_INSTALLER_URL).hostname.endsWith("example.com")) {
+    problems.push("RECOVERX_INSTALLER_URL is still the example.com placeholder.");
+  }
+  return problems;
+}
+
 /** Validates process.env once and fails fast with a readable message. */
 export function getEnv(): Env {
   if (cached) return cached;
-  const parsed = envSchema.safeParse(process.env);
+  const parsed = envSchema.safeParse({
+    ...process.env,
+    DATABASE_URL: resolveDatabaseUrl("runtime") ?? cleanUrl(process.env.DATABASE_URL),
+  });
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`);
-    throw new Error(`Invalid environment variables:\n${lines.join("\n")}\nSee .env.example.`);
+    const dbHint = parsed.error.issues.some((i) => i.path[0] === "DATABASE_URL")
+      ? `\nDatabase variables present (scheme only):\n${describeDatabaseEnv()}`
+      : "";
+    throw new Error(`Invalid environment variables:\n${lines.join("\n")}${dbHint}\nSee .env.example.`);
+  }
+  if (process.env.VERCEL) {
+    const problems = hostedProblems(parsed.data);
+    if (problems.length) {
+      throw new Error(`Unsafe environment variables on Vercel:\n${problems.map((p) => `  - ${p}`).join("\n")}`);
+    }
   }
   cached = parsed.data;
   return cached;

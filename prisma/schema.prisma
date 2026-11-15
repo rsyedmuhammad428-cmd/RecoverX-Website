@@ -1,0 +1,35 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// One row per download start (not completed downloads or installs).
+model Download {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now()) @db.Timestamptz(3) // UTC instant
+  product   String   @default("recoverx")
+  version   String
+  country   String?
+  ipHash    String // salted SHA-256, never the raw IP
+  userAgent String?
+  referrer  String?
+  isBot     Boolean  @default(false)
+
+  @@index([createdAt])
+  @@index([product, version])
+  @@index([ipHash, createdAt])
+}
+
+/// Failed admin login attempts, used for rate limiting. Stored in the database
+/// so the limit holds across serverless instances.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  ipHash    String
+
+  @@index([ipHash, createdAt])
+}

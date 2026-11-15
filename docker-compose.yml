@@ -1,0 +1,16 @@
+# Local PostgreSQL for development only. Production uses a hosted database.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: recoverx
+      POSTGRES_PASSWORD: recoverx
+      POSTGRES_DB: recoverx
+    ports:
+      - "5432:5432"
+    volumes:
+      - recoverx-db:/var/lib/postgresql/data
+
+volumes:
+  recoverx-db:

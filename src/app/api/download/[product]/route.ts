@@ -13,13 +13,6 @@ function deps(): DownloadDeps {
     salt: getEnv().IP_HASH_SALT,
     resolveProduct,
     store: {
-      async existsSince(ipHash, version, since) {
-        const row = await getPrisma().download.findFirst({
-          where: { ipHash, version, createdAt: { gte: since } },
-          select: { id: true },
-        });
-        return row !== null;
-      },
       async insert(row) {
         await getPrisma().download.create({ data: row });
       },

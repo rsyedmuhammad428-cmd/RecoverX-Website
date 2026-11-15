@@ -95,8 +95,8 @@ export default async function AdminDashboardPage({ searchParams }: PageProps<"/a
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Download statistics</h1>
             <p className="text-sm text-muted-foreground">
-              Counts download starts (clicks on Download), not completed downloads or installs. Repeat clicks from
-              the same visitor within 10 minutes count once. Bots are excluded.
+              Counts download starts (every click on Download), not completed downloads or installs. Bots are
+              excluded.
             </p>
           </div>
         </div>

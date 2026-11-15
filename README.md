@@ -68,7 +68,7 @@ npm run build
 | --- | --- |
 | `src/lib/content.ts` | All website copy. Edit text here. |
 | `src/app/api/download/[product]/route.ts` | Download counter and redirect |
-| `src/lib/download.ts` | Logging rules: prefetch, HEAD, bots, 10-minute dedupe |
+| `src/lib/download.ts` | Logging rules: prefetch, HEAD, bots; every click counts |
 | `src/lib/bots.ts` | Bot user-agent patterns |
 | `src/lib/stats.ts` | All statistics SQL (time zone aware) |
 | `src/lib/csv.ts` | CSV export: BOM, quoting, formula-injection guard |

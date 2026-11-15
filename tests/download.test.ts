@@ -17,9 +17,6 @@ function setup(options: { failInsert?: boolean; now?: () => Date } = {}) {
     now: () => clock(),
     logError,
     store: {
-      async existsSince(ipHash, version, since) {
-        return rows.some((r) => r.ipHash === ipHash && r.version === version && r.createdAt >= since);
-      },
       async insert(row) {
         if (options.failInsert) throw new Error("database is down");
         rows.push({ ...row, createdAt: clock() });
@@ -112,17 +109,13 @@ describe("download route", () => {
     },
   );
 
-  it("skips a duplicate from the same IP within 10 minutes, then logs again later", async () => {
-    const { rows, deps, setNow } = setup();
-    setNow(new Date("2026-11-15T10:00:00Z"));
-    await handleDownload(request(), "recoverx", deps);
-    setNow(new Date("2026-11-15T10:09:00Z"));
-    const second = await handleDownload(request(), "recoverx", deps);
-    expect(second.status).toBe(302);
-    expect(rows).toHaveLength(1);
-    setNow(new Date("2026-11-15T10:11:00Z"));
-    await handleDownload(request(), "recoverx", deps);
-    expect(rows).toHaveLength(2);
+  it("counts every click from the same IP (e.g. a classroom on one Wi-Fi)", async () => {
+    const { rows, deps } = setup();
+    for (let i = 0; i < 5; i++) {
+      const res = await handleDownload(request(), "recoverx", deps);
+      expect(res.status).toBe(302);
+    }
+    expect(rows).toHaveLength(5);
   });
 
   it("counts different IPs separately", async () => {

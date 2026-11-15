@@ -1,8 +1,6 @@
 import { isBotUserAgent } from "@/lib/bots";
 import { getClientIp, getCountry, hashIp, isPrefetch, truncate } from "@/lib/request-info";
 
-export const DEDUPE_WINDOW_MS = 10 * 60 * 1000;
-
 export interface ProductTarget {
   url: string;
   version: string;
@@ -19,7 +17,6 @@ export interface NewDownload {
 }
 
 export interface DownloadStore {
-  existsSince(ipHash: string, version: string, since: Date): Promise<boolean>;
   insert(row: NewDownload): Promise<void>;
 }
 
@@ -63,22 +60,18 @@ export async function handleDownload(
   }
 
   try {
-    const now = deps.now?.() ?? new Date();
-    const ipHash = hashIp(getClientIp(request.headers), deps.salt);
-    const since = new Date(now.getTime() - DEDUPE_WINDOW_MS);
-    const duplicate = await deps.store.existsSince(ipHash, target.version, since);
-    if (!duplicate) {
-      const userAgent = truncate(request.headers.get("user-agent"), 512);
-      await deps.store.insert({
-        product,
-        version: target.version,
-        country: getCountry(request.headers),
-        ipHash,
-        userAgent,
-        referrer: truncate(request.headers.get("referer"), 512),
-        isBot: isBotUserAgent(userAgent),
-      });
-    }
+    // Every click counts: many people can share one IP (a classroom, office or
+    // mobile carrier), so repeat clicks from the same IP are not merged.
+    const userAgent = truncate(request.headers.get("user-agent"), 512);
+    await deps.store.insert({
+      product,
+      version: target.version,
+      country: getCountry(request.headers),
+      ipHash: hashIp(getClientIp(request.headers), deps.salt),
+      userAgent,
+      referrer: truncate(request.headers.get("referer"), 512),
+      isBot: isBotUserAgent(userAgent),
+    });
   } catch (error) {
     (deps.logError ?? console.error)("Failed to record download", error);
   }

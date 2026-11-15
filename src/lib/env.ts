@@ -44,6 +44,30 @@ export type Env = z.infer<typeof envSchema>;
 
 let cached: Env | undefined;
 
+/**
+ * Undoes common paste mistakes: surrounding quotes, the `\$` escaping used in
+ * local .env files, and the "NAME=" prefix pasted into the value box.
+ */
+export function normalizeHash(raw: string | undefined): string | undefined {
+  const cleaned = cleanUrl(raw);
+  if (!cleaned) return undefined;
+  return cleaned
+    .replace(/^ADMIN_PASSWORD_HASH\s*=\s*/, "")
+    .replace(/^["']|["']$/g, "")
+    .replace(/\\\$/g, "$")
+    .trim();
+}
+
+/** Shape of the hash without revealing it, for error messages. */
+export function describeHash(raw: string | undefined): string {
+  if (!raw) return "it is empty or missing";
+  const v = normalizeHash(raw) ?? "";
+  const hints = [`length ${v.length} (a bcrypt hash is 60)`];
+  if (!v.startsWith("$2")) hints.push(`starts with "${v.slice(0, 3)}" instead of "$2b"`);
+  if (/\s/.test(v)) hints.push("contains spaces or line breaks");
+  return hints.join(", ");
+}
+
 /** Problems that are fine on a developer machine but must never reach Vercel. */
 export function hostedProblems(env: Env): string[] {
   const problems: string[] = [];
@@ -69,9 +93,14 @@ export function getEnv(): Env {
   const parsed = envSchema.safeParse({
     ...process.env,
     DATABASE_URL: resolveDatabaseUrl("runtime") ?? cleanUrl(process.env.DATABASE_URL),
+    ADMIN_PASSWORD_HASH: normalizeHash(process.env.ADMIN_PASSWORD_HASH),
   });
   if (!parsed.success) {
-    const lines = parsed.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`);
+    const lines = parsed.error.issues.map((i) =>
+      i.path[0] === "ADMIN_PASSWORD_HASH"
+        ? `  - ADMIN_PASSWORD_HASH: not a bcrypt hash: ${describeHash(process.env.ADMIN_PASSWORD_HASH)}. Paste the plain $2b$12$… value from npm run hash-password.`
+        : `  - ${i.path.join(".")}: ${i.message}`,
+    );
     const dbHint = parsed.error.issues.some((i) => i.path[0] === "DATABASE_URL")
       ? `\nDatabase variables present (scheme only):\n${describeDatabaseEnv()}`
       : "";

@@ -61,3 +61,26 @@ describe("hosted safety checks", () => {
     ).toEqual([]);
   });
 });
+
+describe("admin password hash pasting", () => {
+  const hash = "$2b$12$O1dT/jzRu8P8Qs5EaVrao.uxzMehfu/Gd3h7MQ8S32EY86iJaMzVe";
+
+  it.each([
+    ["plain", hash],
+    ["escaped like a local .env", hash.replaceAll("$", "\$")],
+    ["in double quotes", `"${hash}"`],
+    ["in single quotes", `'${hash}'`],
+    ["with the NAME= prefix", `ADMIN_PASSWORD_HASH=${hash}`],
+    ["with spaces around it", `  ${hash}  `],
+  ])("accepts a hash pasted %s", async (_label, value) => {
+    const { normalizeHash } = await import("@/lib/env");
+    expect(normalizeHash(value)).toBe(hash);
+  });
+
+  it("describes a broken hash without printing it", async () => {
+    const { describeHash } = await import("@/lib/env");
+    const text = describeHash(hash.slice(0, 30));
+    expect(text).toContain("length 30");
+    expect(text).not.toContain("O1dT");
+  });
+});

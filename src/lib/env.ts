@@ -58,6 +58,26 @@ export function normalizeHash(raw: string | undefined): string | undefined {
     .trim();
 }
 
+/** Release settings: public values, so error messages may show what was received. */
+export const RELEASE_KEYS = [
+  "RECOVERX_INSTALLER_URL",
+  "RECOVERX_VERSION",
+  "RECOVERX_RELEASE_DATE",
+  "RECOVERX_INSTALLER_SHA256",
+] as const;
+
+/**
+ * Undoes the same paste mistakes for a release setting: surrounding quotes,
+ * spaces, and the "NAME=" prefix pasted into the Vercel value box.
+ */
+export function normalizeSetting(name: string, raw: string | undefined): string | undefined {
+  let v = cleanUrl(raw);
+  if (!v) return undefined;
+  const prefix = new RegExp(`^${name}\\s*=\\s*`);
+  if (prefix.test(v)) v = cleanUrl(v.replace(prefix, ""));
+  return v;
+}
+
 /** Shape of the hash without revealing it, for error messages. */
 export function describeHash(raw: string | undefined): string {
   if (!raw) return "it is empty or missing";
@@ -90,17 +110,22 @@ export function hostedProblems(env: Env): string[] {
 /** Validates process.env once and fails fast with a readable message. */
 export function getEnv(): Env {
   if (cached) return cached;
+  const release = Object.fromEntries(RELEASE_KEYS.map((k) => [k, normalizeSetting(k, process.env[k])]));
   const parsed = envSchema.safeParse({
     ...process.env,
+    ...release,
     DATABASE_URL: resolveDatabaseUrl("runtime") ?? cleanUrl(process.env.DATABASE_URL),
     ADMIN_PASSWORD_HASH: normalizeHash(process.env.ADMIN_PASSWORD_HASH),
   });
   if (!parsed.success) {
-    const lines = parsed.error.issues.map((i) =>
-      i.path[0] === "ADMIN_PASSWORD_HASH"
-        ? `  - ADMIN_PASSWORD_HASH: not a bcrypt hash: ${describeHash(process.env.ADMIN_PASSWORD_HASH)}. Paste the plain $2b$12$… value from npm run hash-password.`
-        : `  - ${i.path.join(".")}: ${i.message}`,
-    );
+    const lines = parsed.error.issues.map((i) => {
+      const key = String(i.path[0]);
+      if (key === "ADMIN_PASSWORD_HASH")
+        return `  - ADMIN_PASSWORD_HASH: not a bcrypt hash: ${describeHash(process.env.ADMIN_PASSWORD_HASH)}. Paste the plain $2b$12$… value from npm run hash-password.`;
+      if ((RELEASE_KEYS as readonly string[]).includes(key))
+        return `  - ${key}: ${i.message} (received ${JSON.stringify(process.env[key] ?? "")})`;
+      return `  - ${i.path.join(".")}: ${i.message}`;
+    });
     const dbHint = parsed.error.issues.some((i) => i.path[0] === "DATABASE_URL")
       ? `\nDatabase variables present (scheme only):\n${describeDatabaseEnv()}`
       : "";

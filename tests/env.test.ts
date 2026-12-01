@@ -77,6 +77,32 @@ describe("admin password hash pasting", () => {
     expect(normalizeHash(value)).toBe(hash);
   });
 
+  it.each([
+    ["plain", "2026-12-01"],
+    ["in double quotes", '"2026-12-01"'],
+    ["in single quotes", "'2026-12-01'"],
+    ["with the NAME= prefix", "RECOVERX_RELEASE_DATE=2026-12-01"],
+    ["with the NAME= prefix and quotes", 'RECOVERX_RELEASE_DATE="2026-12-01"'],
+    ["with spaces around it", "  2026-12-01 "],
+  ])("accepts a release setting pasted %s", async (_label, value) => {
+    const { normalizeSetting } = await import("@/lib/env");
+    expect(normalizeSetting("RECOVERX_RELEASE_DATE", value)).toBe("2026-12-01");
+  });
+
+  it("names the received value when a release setting is invalid", async () => {
+    const { getEnv, resetEnvCache } = await import("@/lib/env");
+    const saved = process.env.RECOVERX_RELEASE_DATE;
+    process.env.RECOVERX_RELEASE_DATE = "12/1/2026";
+    resetEnvCache();
+    try {
+      expect(() => getEnv()).toThrow(/RECOVERX_RELEASE_DATE must be YYYY-MM-DD \(received "12\/1\/2026"\)/);
+    } finally {
+      if (saved === undefined) delete process.env.RECOVERX_RELEASE_DATE;
+      else process.env.RECOVERX_RELEASE_DATE = saved;
+      resetEnvCache();
+    }
+  });
+
   it("describes a broken hash without printing it", async () => {
     const { describeHash } = await import("@/lib/env");
     const text = describeHash(hash.slice(0, 30));

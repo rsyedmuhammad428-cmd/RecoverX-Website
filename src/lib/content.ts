@@ -167,7 +167,8 @@ export const download = {
   releaseDateLabel: "Released",
   checksumLabel: "SHA-256 checksum",
   checksumHelp: "To verify the file, run this in PowerShell and compare the result:",
-  checksumCommand: "Get-FileHash .\\RecoverX-Setup.exe -Algorithm SHA256",
+  // The release assets are named RecoverX-Setup-<version>.exe, which is the name the browser saves.
+  checksumCommand: (version: string) => `Get-FileHash .\\RecoverX-Setup-${version}.exe -Algorithm SHA256`,
   smartScreenNote:
     "The installer is not code-signed yet, so Windows SmartScreen may show a warning. Choose More info, then Run anyway.",
   privacyNote:

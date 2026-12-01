@@ -270,7 +270,7 @@ export default function HomePage() {
                     <p className="mt-2 font-mono text-xs break-all text-slate-200 sm:text-sm">{release.sha256}</p>
                     <p className="mt-3 text-xs text-slate-400">{download.checksumHelp}</p>
                     <code className="mt-1 block overflow-x-auto rounded-md bg-black/40 px-3 py-2 font-mono text-xs text-slate-300">
-                      {download.checksumCommand}
+                      {download.checksumCommand(release.version)}
                     </code>
                   </div>
                 )}
